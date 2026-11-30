@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SilentVoice AI · ICU Pain Monitor</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%23127f79%27/%3E%3Cg stroke=%27white%27 stroke-width=%273%27 stroke-linecap=%27round%27%3E%3Cpath d=%27M7 14v4M12 10v12M17 7v18M22 11v10M27 14v4%27/%3E%3C/g%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><symbol id="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2.2" fill="none"/><path d="M12 11v5.2M12 7.6v.1" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol></svg>
+
+<div class="page">
+  <header class="brand">
+    <div class="logo">
+      <svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true">
+        <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1a9a92"/><stop offset="1" stop-color="#0d625d"/></linearGradient></defs>
+        <rect width="40" height="40" rx="11" fill="url(#lg)"/>
+        <g stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none">
+          <path d="M9 18v4"/><path d="M15 13v14"/><path d="M21 9v22" /><path d="M27 14v12"/><path d="M33 18v4" opacity=".7"/>
+        </g>
+      </svg>
+      <div class="wm">
+        <div class="name">SilentVoice<span class="ai">AI</span></div>
+      </div>
+    </div>
+    <div class="brand-right">
+      <button id="bCalib" class="hdr-btn" title="Trigger 5s resting baseline calibration">Calibrate (5s)</button>
+      <button id="bStats" class="hdr-btn" title="View 3D full-body statistics &amp; medication log">3D Body &amp; Meds</button>
+      <div id="liveBadge" class="live warn"><i></i><span id="liveText">Connecting…</span></div>
+    </div>
+  </header>
+
+  <nav class="beds"><span class="lbl">PATIENT BEDS</span><div id="beds"></div></nav>
+
+  <section id="alert" class="alert hide">
+    <svg class="al-ico" viewBox="0 0 24 24" width="26" height="26"><path d="M12 3 2 20h20L12 3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 10v4.5M12 17.2v.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <div class="al-txt"><div id="alTitle" class="al-title"></div><div id="alSub" class="al-sub"></div></div>
+    <div class="al-act"><div id="alSus" class="sus">SUSTAINED &gt; 4s</div><button id="alBtn">Action Required</button></div>
+  </section>
+
+  <main class="grid">
+    <aside class="col">
+      <div class="card">
+        <header><h3>PAIN DESCRIPTION</h3><svg class="hi"><use href="#ico"/></svg></header>
+        <div class="body">
+          <div id="pdTitle" class="pd-title"></div>
+          <div id="pdPatient" class="patient-ctx"></div>
+          <div class="pd-lbl">IMMEDIATE NURSE GUIDANCE:</div>
+          <p id="pdGuide" class="pd-guide"></p>
+          <div class="pd-lbl obs">CLINICAL OBSERVATION:</div>
+          <p id="pdDetail" class="pd-detail"></p>
+          <div class="foot"><svg class="hi sm"><use href="#ico"/></svg><span id="pdFoot">Non-verbal 3D behavioral assessment</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <header><h3>FACS / CPOT TELEMETRY</h3><svg class="hi"><use href="#ico"/></svg></header>
+        <div class="body" id="facs"></div>
+      </div>
+    </aside>
+
+    <section class="center">
+      <div class="ch">
+        <h2>Body assessment</h2>
+        <div class="tools">
+          <button id="bUndo" class="ic" title="Back to pain site">&#8624;</button>
+          <div class="seg"><button id="bF" class="on">Front</button><button id="bB">Back</button></div>
+          <button id="bSpin" class="ic" title="Auto-rotate">&#10227;</button>
+        </div>
+      </div>
+      <div class="cap">3D ANATOMICAL LOCALIZATION</div>
+      <div id="stage">
+        <div id="tag"></div>
+        <div id="msg">Loading anatomy model…</div>
+      </div>
+      <div class="hint">Drag to rotate · Scroll to zoom · Tap a body region</div>
+      <div class="pill"><button id="bEmr">EMR handoff</button><span></span><button id="bNext">Bed navigation</button></div>
+    </section>
+
+    <aside class="col">
+      <div class="card">
+        <header><h3>PAIN SCORE</h3><svg class="hi"><use href="#ico"/></svg></header>
+        <div class="body">
+          <div class="score"><span id="score">0.0</span><small>/10</small><span id="trend" class="trend"></span></div>
+          <div class="sc-foot"><span id="scStat"></span><span id="scPeak"></span></div>
+        </div>
+      </div>
+      <div class="card">
+        <header><h3>RASS SEDATION STATUS</h3><svg class="hi"><use href="#ico"/></svg></header>
+        <div class="body">
+          <div class="rass-now"><span>Current assessment</span><b id="rassBadge"></b></div>
+          <table><thead><tr><th>Time</th><th>Score</th><th>Status</th></tr></thead><tbody id="rassRows"></tbody></table>
+          <div id="rassNote" class="note">Estimated RASS · offline edge telemetry</div>
+        </div>
+      </div>
+    </aside>
+  </main>
+  <div class="credit">Anatomy: BodyParts3D © DBCLS (CC BY 4.0); female organs HuBMAP; MakeHuman (CC0). Modified by open-anatomy-3d (CC BY 4.0). Not for standalone diagnosis.</div>
+</div>
+
+<!-- Clinical Drawer Modal: EMR Handoff, 3D Full-Body Stats & Analgesic Log -->
+<div id="modalBackdrop" class="modal-backdrop hide" role="dialog" aria-modal="true">
+  <div class="modal">
+    <div class="modal-head">
+      <div>
+        <h3 id="modalTitle">Clinical Station Drawer</h3>
+        <div id="modalSub" class="lbl">ICU-BED-04</div>
+      </div>
+      <button id="modalClose" class="hdr-btn">Close</button>
+    </div>
+    <div class="modal-tabs">
+      <button id="tabEmr" class="on">EMR Shift Report</button>
+      <button id="tabBody">3D Full-Body Stats</button>
+      <button id="tabMed">Log Analgesic</button>
+    </div>
+    <div id="paneEmr" class="modal-pane">
+      <div id="emrSource" class="lbl" style="margin-bottom:8px;">Source: --</div>
+      <pre id="emrText" class="modal-pre">Loading EMR handoff report…</pre>
+    </div>
+    <div id="paneBody" class="modal-pane hide">
+      <div id="bodyStatsSummary" class="body-stats-grid"></div>
+      <pre id="bodyStatsRaw" class="modal-pre" style="margin-top:12px;">Waiting for 3D body telemetry…</pre>
+    </div>
+    <div id="paneMed" class="modal-pane hide">
+      <div class="med-form">
+        <input id="medDrug" type="text" placeholder="Drug name (e.g. Morphine)" />
+        <input id="medDose" type="text" placeholder="Dosage (e.g. 2 mg IV)" />
+        <button id="medSubmit" class="hdr-btn primary">Log Administration</button>
+      </div>
+      <div id="medStatus" class="pd-detail" style="margin:10px 0 8px;"></div>
+      <pre id="medHistory" class="modal-pre">Loading medication records…</pre>
+    </div>
+  </div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="vendor/meshopt_decoder.js"></script>
+<script src="vendor/GLTFLoader.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

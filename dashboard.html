@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Silent Voice AI — Offline Status Monitor</title>
+  <style>
+    :root {
+      --bg: #0b111a;
+      --card: #131c29;
+      --border: #223044;
+      --text: #e6edf5;
+      --muted: #8fa3bd;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --crit: #ef4444;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.4;
+    }
+    h1 { margin: 0 0 4px; font-size: 1.25rem; }
+    h2 { margin: 0 0 10px; font-size: 0.95rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 14px;
+    }
+    .pill {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: #1d293b;
+      border: 1px solid var(--border);
+    }
+    .pill.ok { color: var(--ok); border-color: rgba(34,197,94,0.4); }
+    .pill.warn { color: var(--warn); border-color: rgba(245,158,11,0.4); }
+    .pill.crit { color: var(--crit); border-color: rgba(239,68,68,0.5); background: rgba(239,68,68,0.12); }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    input, button {
+      background: #0f1722;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 11px;
+      font-size: 0.85rem;
+    }
+    button {
+      cursor: pointer;
+      background: #1b2a3e;
+      font-weight: 600;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: #0c4a6e; border-color: var(--accent); }
+    button.danger { background: #7f1d1d; border-color: var(--crit); }
+    .alert-banner {
+      display: none;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      margin-bottom: 14px;
+      border-radius: 10px;
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid var(--crit);
+    }
+    .alert-banner.active { display: flex; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .big-num { font-size: 2.2rem; font-weight: 700; margin: 4px 0; }
+    .sub { font-size: 0.85rem; color: var(--muted); }
+    .bar-wrap {
+      width: 100%;
+      height: 10px;
+      background: #0b111a;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 8px;
+      border: 1px solid var(--border);
+    }
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--ok);
+      transition: width 0.15s ease, background 0.15s ease;
+    }
+    .au-row {
+      display: grid;
+      grid-template-columns: 115px 1fr 48px;
+      align-items: center;
+      gap: 8px;
+      margin: 8px 0;
+      font-size: 0.83rem;
+    }
+    .au-row .bar-wrap { margin-top: 0; height: 8px; }
+    canvas {
+      width: 100%;
+      max-width: 320px;
+      height: 220px;
+      background: #05080d;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      display: block;
+    }
+    pre {
+      background: #080d14;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 0.78rem;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      margin: 10px 0 0;
+      max-height: 280px;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div>
+      <h1>Silent Voice AI — Offline Status Monitor</h1>
+      <div class="sub">100% Offline Edge Telemetry &amp; Clinical Scoring</div>
+    </div>
+    <div class="controls">
+      <span id="wsStatus" class="pill warn">WS: CONNECTING</span>
+      <span id="edgeStatus" class="pill warn">EDGE CAM: CHECKING</span>
+      <span id="calibStatus" class="pill">BASELINE: DEFAULT</span>
+      <span id="bedBadge" class="pill">BED: ICU-BED-04</span>
+      <button class="primary" onclick="triggerCalibration()">Calibrate (5s)</button>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:14px;padding:10px 14px;">
+    <div id="patientBanner" class="sub">Patient Context: Loading profile for ICU-BED-04...</div>
+  </div>
+
+  <div id="alertBanner" class="alert-banner">
+    <div>
+      <strong>CLINICAL ALERT ACTIVE</strong> —
+      <span id="alertText">Sustained high pain detected</span>
+    </div>
+    <button class="danger" onclick="acknowledgeActiveAlert()">Acknowledge Alert</button>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Pain Score (PSPI / CPOT)</h2>
+      <div id="painScore" class="big-num">0.0 / 10</div>
+      <div id="lastUpdated" class="sub">Waiting for edge telemetry...</div>
+      <div class="bar-wrap"><div id="painBar" class="bar-fill"></div></div>
+    </div>
+
+    <div class="card">
+      <h2>Distress &amp; Sedation (RASS)</h2>
+      <div id="distressLabel" style="font-size:1.15rem;font-weight:700;">--</div>
+      <div id="distressConf" class="sub">Confidence: --</div>
+      <div style="margin-top:10px;">
+        <span class="sub">RASS Level:</span>
+        <strong id="rassLevel">--</strong>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Anatomical Localization</h2>
+      <div id="locZone" style="font-size:1.15rem;font-weight:700;">NONE</div>
+      <div id="locConf" class="sub">Confidence: 0%</div>
+      <div id="locCue" class="sub" style="margin-top:6px;">No active pain localization</div>
+    </div>
+
+    <div class="card">
+      <h2>Nurse Recommendation</h2>
+      <div id="nurseRec" style="font-size:0.92rem;">Waiting for telemetry stream...</div>
+      <div id="recSource" class="sub" style="margin-top:6px;">Source: deterministic</div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>52-Blendshape Action Units &amp; Agitation</h2>
+      <div class="au-row"><span>Brow Furrow</span><div class="bar-wrap"><div id="auBrowBar" class="bar-fill"></div></div><span id="auBrowVal">0.00</span></div>
+      <div class="au-row"><span>Eye Squeeze</span><div class="bar-wrap"><div id="auEyeBar" class="bar-fill"></div></div><span id="auEyeVal">0.00</span></div>
+      <div class="au-row"><span>Lip Raise</span><div class="bar-wrap"><div id="auLipBar" class="bar-fill"></div></div><span id="auLipVal">0.00</span></div>
+      <div class="au-row"><span>Jaw Open</span><div class="bar-wrap"><div id="auJawBar" class="bar-fill"></div></div><span id="auJawVal">0.00</span></div>
+      <div class="au-row"><span>Eye Openness</span><div class="bar-wrap"><div id="auOpenBar" class="bar-fill"></div></div><span id="auOpenVal">1.00</span></div>
+      <div class="au-row"><span>Body Agitation</span><div class="bar-wrap"><div id="auAgBar" class="bar-fill"></div></div><span id="auAgVal">0.00</span></div>
+    </div>
+
+    <div class="card">
+      <h2>Anonymized Privacy Mesh (60 Pts)</h2>
+      <canvas id="meshCanvas" width="320" height="220"></canvas>
+      <div class="sub" style="margin-top:6px;">Raw video is discarded at the edge; only coordinates are streamed.</div>
+    </div>
+
+    <div class="card">
+      <h2>Log Analgesic &amp; Reports</h2>
+      <div class="controls" style="margin-bottom:10px;">
+        <input id="drugInput" type="text" placeholder="Drug (e.g. Fentanyl)" style="flex:1;min-width:120px;" />
+        <input id="doseInput" type="text" placeholder="Dosage (e.g. 25 mcg IV)" style="flex:1;min-width:120px;" />
+        <button class="primary" onclick="logMedication()">Log Med</button>
+      </div>
+      <div class="controls">
+        <button onclick="loadHistory()">Refresh History</button>
+        <button onclick="loadBodyStats()">Full Body Stats JSON</button>
+        <button onclick="loadShiftReport()">Shift Handoff Report</button>
+      </div>
+      <div id="actionMsg" class="sub" style="margin-top:8px;"></div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>3D Full Body Kinematics (m/s)</h2>
+      <div class="sub" id="bodyTrackingRow">Pose: -- | Visible Joints: 0/33</div>
+      <div class="au-row"><span>Left Wrist Vel</span><div class="bar-wrap"><div id="velLBar" class="bar-fill"></div></div><span id="velLVal">0.00</span></div>
+      <div class="au-row"><span>Right Wrist Vel</span><div class="bar-wrap"><div id="velRBar" class="bar-fill"></div></div><span id="velRVal">0.00</span></div>
+      <div class="au-row"><span>Left Leg Vel</span><div class="bar-wrap"><div id="velLLBar" class="bar-fill"></div></div><span id="velLLVal">0.00</span></div>
+      <div class="au-row"><span>Right Leg Vel</span><div class="bar-wrap"><div id="velRLBar" class="bar-fill"></div></div><span id="velRLVal">0.00</span></div>
+      <div class="au-row"><span>Head Velocity</span><div class="bar-wrap"><div id="velHBar" class="bar-fill"></div></div><span id="velHVal">0.00</span></div>
+      <div class="au-row"><span>Torso Velocity</span><div class="bar-wrap"><div id="velTBar" class="bar-fill"></div></div><span id="velTVal">0.00</span></div>
+      <div class="au-row"><span>Limb Asym</span><div class="bar-wrap"><div id="asymBar" class="bar-fill"></div></div><span id="asymVal">0.00</span></div>
+      <div class="sub" id="bodyPostureRow" style="margin-top:8px;">Torso Tilt: 0.0° | Avoided Side: NONE</div>
+      <div class="sub" id="guardingNoteRow" style="margin-top:4px;">3D Note: --</div>
+    </div>
+
+    <div class="card">
+      <h2>7-Zone 3D Guarding Probabilities</h2>
+      <div class="au-row"><span>Head / Cranial</span><div class="bar-wrap"><div id="zHeadBar" class="bar-fill"></div></div><span id="zHeadVal">0.00</span></div>
+      <div class="au-row"><span>Left Shoulder</span><div class="bar-wrap"><div id="zLShBar" class="bar-fill"></div></div><span id="zLShVal">0.00</span></div>
+      <div class="au-row"><span>Right Shoulder</span><div class="bar-wrap"><div id="zRShBar" class="bar-fill"></div></div><span id="zRShVal">0.00</span></div>
+      <div class="au-row"><span>Chest / Thoracic</span><div class="bar-wrap"><div id="zChestBar" class="bar-fill"></div></div><span id="zChestVal">0.00</span></div>
+      <div class="au-row"><span>Abdomen</span><div class="bar-wrap"><div id="zAbdBar" class="bar-fill"></div></div><span id="zAbdVal">0.00</span></div>
+      <div class="au-row"><span>Left Lower Limb</span><div class="bar-wrap"><div id="zLLegBar" class="bar-fill"></div></div><span id="zLLegVal">0.00</span></div>
+      <div class="au-row"><span>Right Lower Limb</span><div class="bar-wrap"><div id="zRLegBar" class="bar-fill"></div></div><span id="zRLegVal">0.00</span></div>
+    </div>
+
+    <div class="card">
+      <h2>Anonymized Full-Body Pose</h2>
+      <canvas id="poseCanvas" width="320" height="220"></canvas>
+      <div class="sub" style="margin-top:6px;">33-landmark pose skeleton summary (no raw video).</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Clinical Output (History / Body Stats / Shift Report)</h2>
+    <pre id="reportOutput">Click "Refresh History", "Full Body Stats JSON", or "Shift Handoff Report".</pre>
+  </div>
+
+  <script>
+    const isHttp = location.protocol === "http:" || location.protocol === "https:";
+    const hostPort = isHttp && location.host ? location.host : "localhost:8000";
+    const wsProto = location.protocol === "https:" ? "wss:" : "ws:";
+    const WS_URL = `${wsProto}//${hostPort}/ws/dashboard`;
+    const API_BASE = `${isHttp ? location.protocol : "http:"}//${hostPort}`;
+
+    let currentBedId = "ICU-BED-04";
+    let loadedPatientBed = null;
+    let activeAlertId = null;
+    let ws = null;
+
+    function setBar(barId, valId, value, maxVal = 1.0) {
+      const pct = Math.max(0, Math.min(100, (value / maxVal) * 100));
+      const bar = document.getElementById(barId);
+      bar.style.width = `${pct.toFixed(1)}%`;
+      bar.style.background = pct >= 60 ? "var(--crit)" : pct >= 35 ? "var(--warn)" : "var(--ok)";
+      if (valId) document.getElementById(valId).textContent = value.toFixed(2);
+    }
+
+    function drawMesh(points, calibrating) {
+      const canvas = document.getElementById("meshCanvas");
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#05080d";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      if (!Array.isArray(points) || points.length === 0) {
+        ctx.fillStyle = "#64748b";
+        ctx.font = "12px system-ui";
+        ctx.fillText("No facial landmarks detected", 78, 114);
+        return;
+      }
+      ctx.fillStyle = calibrating ? "#facc15" : "#22c55e";
+      for (const pt of points) {
+        const x = Math.max(0, Math.min(1, pt[0])) * canvas.width;
+        const y = Math.max(0, Math.min(1, pt[1])) * canvas.height;
+        ctx.beginPath();
+        ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    async function loadPatientContext(bedId) {
+      if (loadedPatientBed === bedId) return;
+      loadedPatientBed = bedId;
+      const el = document.getElementById("patientBanner");
+      try {
+        const res = await fetch(`${API_BASE}/api/patient/${encodeURIComponent(bedId)}`);
+        if (!res.ok) {
+          el.textContent = `Patient Context (${bedId}): No clinical profile registered in SQLite.`;
+          return;
+        }
+        const p = await res.json();
+        el.textContent =
+          `Patient: ${p.patient_name} (Age ${p.age}) | History: ${p.surgical_history} | ` +
+          `Allergies: ${p.allergies} | Order: ${p.active_analgesic_order}`;
+      } catch (_e) {
+        el.textContent = `Patient Context (${bedId}): Unavailable`;
+      }
+    }
+
+    function updateUI(pkt) {
+      currentBedId = pkt.bed_id || "ICU-BED-04";
+      activeAlertId = pkt.active_alert_id ?? null;
+      loadPatientContext(currentBedId);
+
+      document.getElementById("bedBadge").textContent = `BED: ${currentBedId}`;
+      const calibEl = document.getElementById("calibStatus");
+      if (pkt.calibrating) {
+        calibEl.textContent = "BASELINE: CALIBRATING (5s)...";
+        calibEl.className = "pill warn";
+      } else if (pkt.calibrated) {
+        calibEl.textContent = "BASELINE: CALIBRATED";
+        calibEl.className = "pill ok";
+      } else {
+        calibEl.textContent = "BASELINE: DEFAULT";
+        calibEl.className = "pill";
+      }
+
+      const pain = Number(pkt.pain_score || 0);
+      const painEl = document.getElementById("painScore");
+      painEl.textContent = `${pain.toFixed(1)} / 10`;
+      painEl.style.color = pain >= 6 ? "var(--crit)" : pain >= 4 ? "var(--warn)" : "var(--ok)";
+      setBar("painBar", null, pain, 10.0);
+      document.getElementById("lastUpdated").textContent = `Updated: ${pkt.timestamp || "--"}`;
+
+      const dt = pkt.distress_type || {};
+      document.getElementById("distressLabel").textContent = dt.label || "--";
+      document.getElementById("distressConf").textContent =
+        `Confidence: ${dt.confidence != null ? Math.round(dt.confidence * 100) + "%" : "--"}`;
+      document.getElementById("rassLevel").textContent = pkt.sedation_rass || "--";
+
+      const loc = pkt.suspected_location || {};
+      document.getElementById("locZone").textContent = loc.zone || "NONE";
+      document.getElementById("locConf").textContent =
+        `Confidence: ${loc.confidence != null ? Math.round(loc.confidence * 100) + "%" : "0%"}`;
+      document.getElementById("locCue").textContent = loc.cue || "";
+
+      document.getElementById("nurseRec").textContent = pkt.nurse_recommendation || "--";
+      document.getElementById("recSource").textContent = `Source: ${pkt.recommendation_source || "deterministic"}`;
+
+      const aus = pkt.action_units || {};
+      setBar("auBrowBar", "auBrowVal", Number(aus.brow_furrow || 0), 1.0);
+      setBar("auEyeBar", "auEyeVal", Number(aus.eye_squeeze || 0), 1.0);
+      setBar("auLipBar", "auLipVal", Number(aus.lip_raise || 0), 1.0);
+      setBar("auJawBar", "auJawVal", Number(aus.jaw_open || 0), 1.0);
+      setBar("auOpenBar", "auOpenVal", Number(aus.eye_openness || 1.0), 2.0);
+      setBar("auAgBar", "auAgVal", Number(aus.body_agitation || 0), 1.0);
+
+      const banner = document.getElementById("alertBanner");
+      if (pkt.alert_active) {
+        banner.classList.add("active");
+        document.getElementById("alertText").textContent =
+          `Pain ${pain.toFixed(1)}/10 sustained for ${Number(pkt.alert_duration_sec || 0).toFixed(1)}s | Zone: ${loc.zone || "NONE"}`;
+      } else {
+        banner.classList.remove("active");
+      }
+
+      drawMesh(pkt.landmarks || [], Boolean(pkt.calibrating));
+      updateBodyStatsUI(pkt.body_statistics || {});
+    }
+
+    function drawPose(keypoints) {
+      const canvas = document.getElementById("poseCanvas");
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#05080d";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const keys = Object.keys(keypoints || {});
+      if (keys.length === 0) {
+        ctx.fillStyle = "#64748b";
+        ctx.font = "12px system-ui";
+        ctx.fillText("No body pose landmarks detected", 64, 114);
+        return;
+      }
+
+      const edges = [
+        ["left_shoulder", "right_shoulder"],
+        ["left_shoulder", "left_elbow"],
+        ["left_elbow", "left_wrist"],
+        ["right_shoulder", "right_elbow"],
+        ["right_elbow", "right_wrist"],
+        ["left_shoulder", "left_hip"],
+        ["right_shoulder", "right_hip"],
+        ["left_hip", "right_hip"],
+        ["left_hip", "left_knee"],
+        ["left_knee", "left_ankle"],
+        ["right_hip", "right_knee"],
+        ["right_knee", "right_ankle"],
+        ["nose", "left_shoulder"],
+        ["nose", "right_shoulder"],
+      ];
+
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      for (const [a, b] of edges) {
+        if (keypoints[a] && keypoints[b]) {
+          ctx.beginPath();
+          ctx.moveTo(keypoints[a][0] * canvas.width, keypoints[a][1] * canvas.height);
+          ctx.lineTo(keypoints[b][0] * canvas.width, keypoints[b][1] * canvas.height);
+          ctx.stroke();
+        }
+      }
+
+      ctx.fillStyle = "#22c55e";
+      for (const k of keys) {
+        const pt = keypoints[k];
+        ctx.beginPath();
+        ctx.arc(pt[0] * canvas.width, pt[1] * canvas.height, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function updateBodyStatsUI(bs) {
+      const poseState = bs.pose_detected ? "YES" : "NO";
+      const vis = Number(bs.visible_pose_landmarks || 0);
+      document.getElementById("bodyTrackingRow").textContent =
+        `3D Pose: ${poseState} | Visible Joints: ${vis}/33`;
+
+      setBar("velLBar", "velLVal", Number(bs.left_wrist_velocity || 0), 1.5);
+      setBar("velRBar", "velRVal", Number(bs.right_wrist_velocity || 0), 1.5);
+      setBar("velLLBar", "velLLVal", Number(bs.left_leg_velocity || 0), 1.5);
+      setBar("velRLBar", "velRLVal", Number(bs.right_leg_velocity || 0), 1.5);
+      setBar("velHBar", "velHVal", Number(bs.head_velocity || 0), 1.0);
+      setBar("velTBar", "velTVal", Number(bs.torso_velocity || 0), 1.0);
+      setBar("asymBar", "asymVal", Number(bs.limb_asymmetry || 0), 1.0);
+
+      const tilt = Number(bs.torso_tilt_deg || 0);
+      document.getElementById("bodyPostureRow").textContent =
+        `Torso Tilt: ${tilt.toFixed(1)}° | Avoided Side: ${bs.avoided_side || "NONE"}`;
+      document.getElementById("guardingNoteRow").textContent =
+        `3D Note: ${bs.guarding_note || "--"}`;
+
+      const zs = bs.zone_scores || {};
+      setBar("zHeadBar", "zHeadVal", Number(zs.HEAD_CRANIAL || 0), 1.0);
+      setBar("zLShBar", "zLShVal", Number(zs.LEFT_SHOULDER || 0), 1.0);
+      setBar("zRShBar", "zRShVal", Number(zs.RIGHT_SHOULDER || 0), 1.0);
+      setBar("zChestBar", "zChestVal", Number(zs.CHEST_THORACIC || 0), 1.0);
+      setBar("zAbdBar", "zAbdVal", Number(zs.ABDOMEN || 0), 1.0);
+      setBar("zLLegBar", "zLLegVal", Number(zs.LEFT_LOWER_LIMB || 0), 1.0);
+      setBar("zRLegBar", "zRLegVal", Number(zs.RIGHT_LOWER_LIMB || 0), 1.0);
+
+      drawPose(bs.pose_keypoints || {});
+    }
+
+    function connectWS() {
+      const wsBadge = document.getElementById("wsStatus");
+      wsBadge.textContent = "WS: CONNECTING";
+      wsBadge.className = "pill warn";
+
+      ws = new WebSocket(WS_URL);
+      ws.onopen = () => {
+        wsBadge.textContent = "WS: LIVE";
+        wsBadge.className = "pill ok";
+      };
+      ws.onmessage = (ev) => {
+        try {
+          updateUI(JSON.parse(ev.data));
+        } catch (err) {
+          console.error("Invalid telemetry JSON", err);
+        }
+      };
+      ws.onclose = () => {
+        wsBadge.textContent = "WS: RECONNECTING";
+        wsBadge.className = "pill crit";
+        setTimeout(connectWS, 2000);
+      };
+      ws.onerror = () => {
+        ws.close();
+      };
+    }
+
+    async function triggerCalibration() {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ command: "CALIBRATE" }));
+      }
+      try {
+        const res = await fetch(`${API_BASE}/api/calibrate`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ bed_id: currentBedId }),
+        });
+        const data = await res.json();
+        document.getElementById("actionMsg").textContent =
+          `Calibration request: ${data.status} (${data.edge_clients_notified} camera(s))`;
+      } catch (e) {
+        document.getElementById("actionMsg").textContent = `Calibration failed: ${e}`;
+      }
+    }
+
+    async function acknowledgeActiveAlert() {
+      if (activeAlertId == null) return;
+      try {
+        const res = await fetch(`${API_BASE}/api/alerts/${activeAlertId}/acknowledge`, { method: "POST" });
+        if (res.ok) {
+          document.getElementById("actionMsg").textContent = `Alert #${activeAlertId} acknowledged.`;
+          document.getElementById("alertBanner").classList.remove("active");
+        }
+      } catch (e) {
+        document.getElementById("actionMsg").textContent = `Acknowledge failed: ${e}`;
+      }
+    }
+
+    async function logMedication() {
+      const drug = document.getElementById("drugInput").value.trim();
+      const dosage = document.getElementById("doseInput").value.trim();
+      if (!drug || !dosage) {
+        document.getElementById("actionMsg").textContent = "Enter both drug name and dosage.";
+        return;
+      }
+      try {
+        const res = await fetch(`${API_BASE}/api/medication`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ bed_id: currentBedId, drug_name: drug, dosage }),
+        });
+        const data = await res.json();
+        const med = data.medication || {};
+        document.getElementById("actionMsg").textContent =
+          `Logged ${med.drug_name} (${med.dosage}) at pain ${med.pre_med_pain}/10.`;
+      } catch (e) {
+        document.getElementById("actionMsg").textContent = `Log medication failed: ${e}`;
+      }
+    }
+
+    async function loadHistory() {
+      try {
+        const res = await fetch(`${API_BASE}/api/history/${encodeURIComponent(currentBedId)}`);
+        const data = await res.json();
+        document.getElementById("reportOutput").textContent = JSON.stringify(data, null, 2);
+      } catch (e) {
+        document.getElementById("reportOutput").textContent = `Error loading history: ${e}`;
+      }
+    }
+
+    async function loadBodyStats() {
+      try {
+        const res = await fetch(`${API_BASE}/api/body-stats/${encodeURIComponent(currentBedId)}`);
+        const data = await res.json();
+        document.getElementById("reportOutput").textContent = JSON.stringify(data, null, 2);
+      } catch (e) {
+        document.getElementById("reportOutput").textContent = `Error loading body stats: ${e}`;
+      }
+    }
+
+    async function loadShiftReport() {
+      try {
+        const res = await fetch(`${API_BASE}/api/shift-report/${encodeURIComponent(currentBedId)}`);
+        const data = await res.json();
+        const header = data.source ? `[Report Source: ${data.source}]\n\n` : "";
+        document.getElementById("reportOutput").textContent =
+          header + (data.report || "No report returned.");
+      } catch (e) {
+        document.getElementById("reportOutput").textContent = `Error loading report: ${e}`;
+      }
+    }
+
+    async function pollHealth() {
+      const edgeBadge = document.getElementById("edgeStatus");
+      try {
+        const res = await fetch(`${API_BASE}/api/health`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const count = Number(data.edge_streams_connected || 0);
+        if (count > 0) {
+          edgeBadge.textContent = `EDGE CAM: ${count} LIVE`;
+          edgeBadge.className = "pill ok";
+        } else {
+          edgeBadge.textContent = "EDGE CAM: WAITING";
+          edgeBadge.className = "pill warn";
+        }
+      } catch (_err) {
+        edgeBadge.textContent = "BACKEND: OFFLINE";
+        edgeBadge.className = "pill crit";
+      }
+    }
+
+    loadPatientContext(currentBedId);
+    connectWS();
+    pollHealth();
+    setInterval(pollHealth, 3000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# SQLite runtime database files (auto-created by database.py)
+*.db
+*.db-shm
+*.db-wal
+
+# Environment & IDE
+.env
+.vscode/
+.idea/
